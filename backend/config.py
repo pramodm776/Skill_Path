@@ -79,9 +79,13 @@ class Settings:
 
     @classmethod
     def from_env(cls) -> "Settings":
+        running_on_vercel = os.getenv("VERCEL") == "1"
         return cls(
             database_path=os.getenv(
-                "DATABASE_PATH", str(PROJECT_ROOT / "data" / "career_coach.sqlite3")
+                "DATABASE_PATH",
+                "/tmp/skillpath.sqlite3"
+                if running_on_vercel
+                else str(PROJECT_ROOT / "data" / "career_coach.sqlite3"),
             ),
             github_token=os.getenv("GITHUB_TOKEN") or None,
             github_api_url=os.getenv("GITHUB_API_URL", "https://api.github.com").rstrip("/"),
@@ -98,7 +102,9 @@ class Settings:
             poll_interval_seconds=_as_int(
                 os.getenv("POLL_INTERVAL_SECONDS"), default=60, minimum=10
             ),
-            monitoring_enabled=_as_bool(os.getenv("MONITORING_ENABLED"), default=True),
+            monitoring_enabled=_as_bool(
+                os.getenv("MONITORING_ENABLED"), default=not running_on_vercel
+            ),
             openai_api_key=os.getenv("OPENAI_API_KEY") or None,
             openai_model=os.getenv("OPENAI_MODEL", "gpt-4.1-mini"),
             enable_llm_explanations=_as_bool(
@@ -144,6 +150,8 @@ class Settings:
             telegram_timeout_seconds=_as_int(
                 os.getenv("TELEGRAM_TIMEOUT_SECONDS"), default=12, minimum=3
             ),
-            sqlite_journal_mode=_sqlite_journal_mode(os.getenv("SQLITE_JOURNAL_MODE")),
+            sqlite_journal_mode=_sqlite_journal_mode(
+                os.getenv("SQLITE_JOURNAL_MODE", "DELETE" if running_on_vercel else "WAL")
+            ),
             github_webhook_secret=os.getenv("GITHUB_WEBHOOK_SECRET") or None,
         )
