@@ -1,6 +1,6 @@
 # Vercel Deployment
 
-The repository includes a Vercel Python function entrypoint and rewrite configuration. Import the Git repository into Vercel with the repository root as the project root; no frontend build command is required. Vercel installs dependencies from the root `requirements.txt`.
+The repository exports its FastAPI app from the root `app.py`, a supported Vercel entrypoint. Vercel routes all requests to the app, which serves both the dashboard and `/api` endpoints. Import the Git repository into Vercel with the repository root as the project root; leave the build command and output directory unset. Vercel installs dependencies from the root `requirements.txt`.
 
 ## Environment Variables
 
@@ -22,5 +22,6 @@ Vercel functions are request-driven and do not provide the always-on process req
 
 1. Push the project to a Git provider connected to Vercel.
 2. In Vercel, import the repository and keep the project root at the repository root.
-3. Configure the optional environment variables above, then deploy.
-4. Open the deployed domain and verify `/api/health` returns `"status": "ok"`.
+3. Ensure no custom build command or output directory overrides Vercel's FastAPI detection.
+4. Configure the optional environment variables above, then deploy.
+5. Open the deployed domain and verify `/api/health` returns `"status": "ok"`.
