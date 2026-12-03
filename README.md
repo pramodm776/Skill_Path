@@ -224,6 +224,7 @@ git diff --check
 * [Engineering Decisions & Trade-offs](docs/decisions.md)
 * [5-Minute Live Demo Script](docs/demo-script.md)
 * [Azure Container Apps Deployment Guide](docs/azure-deployment.md)
+* [Vercel Deployment Guide](docs/vercel-deployment.md)
 * [Shared Team Context](docs/team-context.md)
 
 ---

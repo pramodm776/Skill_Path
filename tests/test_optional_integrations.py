@@ -19,6 +19,30 @@ from backend.telegram import TelegramService
 from tests.conftest import FakeAsyncGitHubClient, INITIAL_SHA, make_fake_inspection, make_test_settings
 
 
+def test_vercel_defaults_use_ephemeral_storage_and_disable_monitoring(monkeypatch) -> None:
+    monkeypatch.setenv("VERCEL", "1")
+    for key in ("DATABASE_PATH", "MONITORING_ENABLED", "SQLITE_JOURNAL_MODE"):
+        monkeypatch.delenv(key, raising=False)
+
+    settings = Settings.from_env()
+
+    assert settings.database_path == "/tmp/skillpath.sqlite3"
+    assert settings.monitoring_enabled is False
+    assert settings.sqlite_journal_mode == "DELETE"
+
+
+def test_non_vercel_settings_keep_local_defaults(monkeypatch) -> None:
+    monkeypatch.delenv("VERCEL", raising=False)
+    monkeypatch.delenv("DATABASE_PATH", raising=False)
+    monkeypatch.delenv("MONITORING_ENABLED", raising=False)
+    monkeypatch.delenv("SQLITE_JOURNAL_MODE", raising=False)
+
+    settings = Settings.from_env()
+
+    assert settings.monitoring_enabled is True
+    assert settings.sqlite_journal_mode == "WAL"
+
+
 def _settings(tmp_path, **overrides: Any) -> Settings:
     defaults: dict[str, Any] = {
         "database_path": str(tmp_path / "integrations.sqlite3"),
