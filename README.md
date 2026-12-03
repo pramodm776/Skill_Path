@@ -194,6 +194,14 @@ TELEGRAM_NOTIFICATIONS_ENABLED=false
 PUBLIC_BASE_URL=
 ```
 
+### Deploy to AWS Elastic Beanstalk
+
+The project includes a FastAPI/Uvicorn `Procfile`, Beanstalk environment
+configuration, and a deployment guide. Follow the [Elastic Beanstalk deployment
+guide](docs/elastic-beanstalk.md) to create and deploy a Python 3.11 environment.
+The documented setup uses a single instance because the application currently
+stores data in a local SQLite database.
+
 ### Verification & Merge Gate Commands
 ```powershell
 # Run the automated unit & integration test suite

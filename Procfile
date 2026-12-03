@@ -1,1 +1,1 @@
-web: python -m backend.seed_jobs && python -m uvicorn backend.main:app --host 0.0.0.0 --port ${PORT:-8000}
+web: python -m backend.seed_jobs && exec python -m uvicorn backend.main:app --host 0.0.0.0 --port 8000
