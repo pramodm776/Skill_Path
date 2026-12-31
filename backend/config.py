@@ -76,6 +76,9 @@ class Settings:
     telegram_timeout_seconds: int = 12
     sqlite_journal_mode: str = "WAL"
     github_webhook_secret: str | None = None
+    adzuna_app_id: str | None = None
+    adzuna_api_key: str | None = None
+    adzuna_api_url: str = "https://api.adzuna.com/v1/api"
 
     @classmethod
     def from_env(cls) -> "Settings":
@@ -126,6 +129,9 @@ class Settings:
             jooble_timeout_seconds=_as_int(
                 os.getenv("JOOBLE_TIMEOUT_SECONDS"), default=15, minimum=3
             ),
+            adzuna_app_id=os.getenv("ADZUNA_APP_ID") or None,
+            adzuna_api_key=os.getenv("ADZUNA_API_KEY") or None,
+            adzuna_api_url=os.getenv("ADZUNA_API_URL", "https://api.adzuna.com/v1/api").rstrip("/"),
             telegram_bot_token=os.getenv("TELEGRAM_BOT_TOKEN") or None,
             telegram_webhook_secret=os.getenv("TELEGRAM_WEBHOOK_SECRET") or None,
             telegram_api_url=os.getenv("TELEGRAM_API_URL", "https://api.telegram.org").rstrip(

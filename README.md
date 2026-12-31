@@ -76,7 +76,7 @@ All capabilities below are implemented in the repository and verified by automat
 
 7. **Optional Integrations (Strictly Server-Side & Opt-In):**
    * **Telegram Reassessment Alerts (`backend/telegram.py`):** One-time SHA-256 hashed `/start <token>` pairing. Sends a single deduplicated mobile summary (containing canonical fit score, status counts, and Proof Delta counts—never source code excerpts or secrets) when a new commit is automatically reassessed.
-   * **Live Job Discovery (`backend/job_search.py`):** Concurrent server-side search across **Jooble** (`JOOBLE_API_KEY`) and **RapidAPI JSearch** (`JSEARCH_API_KEY`) with deduplication. Results are reviewable suggestions until saved.
+   * **Live Job Discovery (`backend/job_search.py`):** Concurrent server-side search across **Jooble** (`JOOBLE_API_KEY`), **RapidAPI JSearch** (`JSEARCH_API_KEY`), and **Adzuna** (`ADZUNA_APP_ID` + `ADZUNA_API_KEY`) with deduplication. Results are reviewable suggestions until saved.
    * **OpenAI / xAI Secondary Interpretation (`backend/llm.py`):** Opt-in (`ENABLE_LLM_EXPLANATIONS=true` + `OPENAI_API_KEY`, with controlled `xAI` fallback on transient errors and SHA-256 response caching). Summarizes already-validated evidence in plain English without altering statuses, scores, or citations.
 
 ---
@@ -97,7 +97,7 @@ flowchart TB
         GH["Bounded Read-Only GitHub Client<br/>Max 20 files, 200KB/file<br/>(backend/github_client.py)"]
         MON["Commit Monitor Service<br/>10s Poll + Push Webhook<br/>(backend/monitor.py)"]
         DB[("SQLite Store (WAL)<br/>jobs, repositories, snapshots,<br/>monitor_events, telegram_*<br/>(backend/storage.py)")]
-        OPT_SEARCH["Optional Job Search<br/>Jooble & JSearch<br/>(backend/job_search.py)"]
+        OPT_SEARCH["Optional Job Search<br/>Jooble, JSearch & Adzuna<br/>(backend/job_search.py)"]
         OPT_LLM["Optional LLM Interpreter<br/>OpenAI + xAI Fallback (Cached)<br/>(backend/llm.py)"]
         OPT_TG["Optional Telegram Service<br/>Hashed Pairing + Atomic Dedupe<br/>(backend/telegram.py)"]
     end
@@ -114,7 +114,7 @@ flowchart TB
     MON --> OPT_TG
     API --> OPT_SEARCH
     GH -->|"Read-Only HTTPS"| GH_EXT["GitHub REST API"]
-    OPT_SEARCH -.->|"Server-Side Key"| JOBS_EXT["Jooble / JSearch API"]
+    OPT_SEARCH -.->|"Server-Side Credentials"| JOBS_EXT["Jooble / JSearch / Adzuna API"]
     OPT_LLM -.->|"Validated Context Only"| LLM_EXT["OpenAI / xAI Responses API"]
     OPT_TG -.->|"Commit SHA + Proof Delta"| TG_EXT["Telegram Bot API"]
 ```
@@ -269,7 +269,7 @@ This section is the authoritative, slide-ready content source for populating the
   * Every demonstrated skill links to an exact **GitHub file path, 1-indexed line range, code excerpt, and commit SHA** (ignoring comments, docstrings, and README claims).
   * When the developer pushes a new commit to address a recommended gap, SkillPath AI automatically reassesses the repo and generates a **Proof Delta** showing the exact before-and-after evidence gained.
 * **Implemented Prototype Workflow (3-Stage UI):**
-  1. **Setup (`01`):** Select a saved role, paste a job URL, or search live postings (Jooble/JSearch), and validate/connect a GitHub repository.
+  1. **Setup (`01`):** Select a saved role, paste a job URL, or search live postings (Jooble/JSearch/Adzuna), and validate/connect a GitHub repository.
   2. **Skill Analysis (`02`):** Inspect the radial match score, clickable status counters, line-numbered code evidence inspector, and file-contextualized next-proof tasks.
   3. **Compare (`03`):** Review side-by-side Before vs. After commit analysis, skill distribution, verified strengths, top gaps, and the Proof Delta comparison table.
 * **Recommended Visual for Slide 2 Body Area:**
@@ -292,10 +292,10 @@ This section is the authoritative, slide-ready content source for populating the
   * **Backend:** Python 3.11, FastAPI, `httpx`, `asyncio`, Pydantic
   * **Database:** SQLite (`WAL` mode, 6 relational tables with cascade FKs)
   * **Frontend:** Vanilla HTML5, CSS3, ES6 JavaScript (zero framework bloat)
-  * **Integrations:** GitHub REST API, Telegram Bot API, Jooble & JSearch APIs, OpenAI Responses API
+  * **Integrations:** GitHub REST API, Telegram Bot API, Jooble, JSearch & Adzuna APIs, OpenAI Responses API
 * **Compact Diagram Specification for PowerPoint:**
   ```text
-  [Job URL / Jooble / JSearch] ──> [SkillRule Extractor] ─┐
+  [Job URL / Jooble / JSearch / Adzuna] ──> [SkillRule Extractor] ─┐
                                                           ├──> [Deterministic Verifier & validate_evidence()]
   [GitHub REST API (Read-Only)] ──> [Bounded Inspector] ──┘              │
          ▲                                                               ▼

@@ -32,7 +32,7 @@ def _clean_snippet(text: str) -> str:
 
 
 class JSearchClient:
-    """Server-side client for real-time job discovery via Jooble and JSearch.
+    """Server-side client for real-time job discovery via Jooble, JSearch, and Adzuna.
 
     Results are only suggestions. A user must still review a result before the
     normal job-ingestion endpoint persists its returned source URL and text.
@@ -48,11 +48,13 @@ class JSearchClient:
             providers.append("Jooble")
         if self.settings.jsearch_api_key:
             providers.append("JSearch")
+        if self.settings.adzuna_app_id and self.settings.adzuna_api_key:
+            providers.append("Adzuna")
         if not providers:
             return {
                 "available": False,
                 "provider": "Job Search",
-                "reason": "Neither JOOBLE_API_KEY nor JSEARCH_API_KEY is configured; paste job requirements manually.",
+                "reason": "No Jooble, JSearch, or Adzuna credentials are configured; paste job requirements manually.",
             }
         return {
             "available": True,
@@ -240,6 +242,82 @@ class JSearchClient:
             )
         return results
 
+    async def _search_adzuna(
+        self,
+        *,
+        query: str,
+        country: str,
+        location: str | None = None,
+    ) -> list[dict[str, Any]]:
+        app_id = self.settings.adzuna_app_id
+        app_key = self.settings.adzuna_api_key
+        if not app_id or not app_key:
+            return []
+        base_url = self.settings.adzuna_api_url.rstrip("/")
+        if not urlparse(base_url).hostname:
+            raise AppError("job_search_configuration_invalid", "Job discovery is not configured correctly.", 503)
+        params: dict[str, str | int] = {
+            "app_id": app_id,
+            "app_key": app_key,
+            "results_per_page": MAX_RESULTS,
+            "what": query.strip(),
+            "content-type": "application/json",
+        }
+        if location and location.strip():
+            params["where"] = location.strip()
+        try:
+            async with httpx.AsyncClient(
+                base_url=base_url,
+                timeout=httpx.Timeout(self.settings.jsearch_timeout_seconds),
+                follow_redirects=False,
+                transport=self.transport,
+            ) as client:
+                response = await client.get(
+                    f"/jobs/{country.strip().lower()}/search/1", params=params
+                )
+        except httpx.HTTPError as error:
+            raise AppError("job_search_unavailable", "Adzuna job discovery could not be reached.", 502) from error
+        if response.status_code in {401, 403}:
+            raise AppError("job_search_authentication_failed", "Adzuna rejected the configured API credentials.", 502)
+        if response.status_code == 429:
+            raise AppError("job_search_rate_limited", "Adzuna job discovery is rate-limited.", 429)
+        if response.is_error:
+            raise AppError("job_search_failed", f"Adzuna returned error code {response.status_code}.", 502)
+        try:
+            payload = response.json()
+        except ValueError as error:
+            raise AppError("job_search_invalid_response", "Adzuna returned an unreadable response.", 502) from error
+        raw_items = payload.get("results", []) if isinstance(payload, dict) else []
+        if not isinstance(raw_items, list):
+            raw_items = []
+        results: list[dict[str, Any]] = []
+        for item in raw_items[:MAX_RESULTS]:
+            if not isinstance(item, dict):
+                continue
+            title = item.get("title")
+            company_data = item.get("company")
+            location_data = item.get("location")
+            company = company_data.get("display_name") if isinstance(company_data, dict) else None
+            job_location = location_data.get("display_name") if isinstance(location_data, dict) else ""
+            posting_url = _safe_public_url(item.get("redirect_url"))
+            description = item.get("description")
+            if not isinstance(title, str) or not title.strip() or not isinstance(company, str) or not company.strip():
+                continue
+            results.append(
+                {
+                    "title": title.strip()[:240],
+                    "company": company.strip()[:240],
+                    "posting_url": posting_url,
+                    "description": description.strip()[:50_000] if isinstance(description, str) else "",
+                    "location": job_location if isinstance(job_location, str) else "",
+                    "posted_at": item.get("created") or "",
+                    "employment_type": item.get("contract_time") or item.get("contract_type") or "",
+                    "source": "Adzuna",
+                    "provider": "Adzuna",
+                }
+            )
+        return results
+
     async def search(
         self,
         *,
@@ -250,8 +328,9 @@ class JSearchClient:
     ) -> dict[str, Any]:
         has_jooble = bool(self.settings.jooble_api_key)
         has_jsearch = bool(self.settings.jsearch_api_key)
+        has_adzuna = bool(self.settings.adzuna_app_id and self.settings.adzuna_api_key)
 
-        if not has_jooble and not has_jsearch:
+        if not has_jooble and not has_jsearch and not has_adzuna:
             raise AppError(
                 "job_search_unavailable",
                 "Job discovery is not configured. Paste a real public job-posting URL and description instead.",
@@ -261,46 +340,34 @@ class JSearchClient:
         results: list[dict[str, Any]] = []
         active_providers: list[str] = []
 
-        if has_jooble and has_jsearch:
-            jooble_task = self._search_jooble(query=query, location=location)
-            jsearch_task = self._search_jsearch(
+        tasks: list[tuple[str, Any]] = []
+        if has_jooble:
+            tasks.append(("Jooble", self._search_jooble(query=query, location=location)))
+        if has_jsearch:
+            tasks.append(("JSearch", self._search_jsearch(
                 query=query, country=country, location=location, date_posted=date_posted
-            )
-            outcomes = await asyncio.gather(jooble_task, jsearch_task, return_exceptions=True)
-            jooble_res, jsearch_res = outcomes[0], outcomes[1]
+            )))
+        if has_adzuna:
+            tasks.append(("Adzuna", self._search_adzuna(query=query, country=country, location=location)))
 
-            seen_keys: set[tuple[str, str]] = set()
-            if isinstance(jooble_res, list) and jooble_res:
-                active_providers.append("Jooble")
-                for item in jooble_res:
-                    key = (item["title"].strip().lower(), item["company"].strip().lower())
-                    if key not in seen_keys:
-                        seen_keys.add(key)
-                        results.append(item)
-            if isinstance(jsearch_res, list) and jsearch_res:
-                active_providers.append("JSearch")
-                for item in jsearch_res:
-                    key = (item["title"].strip().lower(), item["company"].strip().lower())
-                    if key not in seen_keys:
-                        seen_keys.add(key)
-                        results.append(item)
-
-            if not results:
-                if isinstance(jooble_res, Exception) and isinstance(jsearch_res, Exception):
-                    if isinstance(jooble_res, AppError):
-                        raise jooble_res
-                    if isinstance(jsearch_res, AppError):
-                        raise jsearch_res
-                    raise AppError("job_search_unavailable", "Job discovery failed across configured providers.", 502)
-
-        elif has_jooble:
-            active_providers.append("Jooble")
-            results = await self._search_jooble(query=query, location=location)
-        else:
-            active_providers.append("JSearch")
-            results = await self._search_jsearch(
-                query=query, country=country, location=location, date_posted=date_posted
-            )
+        outcomes = await asyncio.gather(*(task for _, task in tasks), return_exceptions=True)
+        seen_keys: set[tuple[str, str]] = set()
+        failures: list[Exception] = []
+        for (provider, _), outcome in zip(tasks, outcomes):
+            if isinstance(outcome, Exception):
+                failures.append(outcome)
+                continue
+            active_providers.append(provider)
+            for item in outcome:
+                key = (item["title"].strip().lower(), item["company"].strip().lower())
+                if key not in seen_keys:
+                    seen_keys.add(key)
+                    results.append(item)
+        if not active_providers and failures:
+            for error in failures:
+                if isinstance(error, AppError):
+                    raise error
+            raise AppError("job_search_unavailable", "Job discovery failed across configured providers.", 502)
 
         provider_label = " & ".join(active_providers) if active_providers else "Job Search"
         return {

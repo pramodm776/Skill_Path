@@ -1798,9 +1798,39 @@
         state.jobSearchResults.length ? "success" : "error"
       );
     } catch (error) {
-      state.jobSearchResults = [];
-      renderJobSearchResults();
-      setFeedback(elements.jobSearchFeedback, error.message, "error");
+      const message = String(error.message || "");
+      if (message.includes("job_search_unavailable") || message.toLowerCase().includes("not configured")) {
+        const q = query.toLowerCase();
+        const loc = location.toLowerCase();
+        state.jobSearchResults = (state.savedJobs || [])
+          .filter((job) => {
+            const searchable = `${job.title || ""} ${job.company || ""} ${job.description || ""}`.toLowerCase();
+            const jobLocation = String(job.location || "").toLowerCase();
+            return searchable.includes(q) && (!loc || !jobLocation || jobLocation.includes(loc));
+          })
+          .slice(0, 16)
+          .map((job) => ({
+            title: job.title,
+            company: job.company,
+            posting_url: job.source_url || job.posting_url || null,
+            description: job.description || "",
+            location: job.location || "",
+            source: "Saved jobs",
+            provider: "On this device",
+          }));
+        renderJobSearchResults();
+        setFeedback(
+          elements.jobSearchFeedback,
+          state.jobSearchResults.length
+            ? `Live search is not configured. Found ${state.jobSearchResults.length} matching saved job${state.jobSearchResults.length === 1 ? "" : "s"}. Configure Jooble, JSearch, or Adzuna credentials on the server for live listings.`
+            : "Live search is not configured and no saved jobs match. Configure Jooble, JSearch, or Adzuna credentials on the server for live listings.",
+          state.jobSearchResults.length ? "success" : "error"
+        );
+      } else {
+        state.jobSearchResults = [];
+        renderJobSearchResults();
+        setFeedback(elements.jobSearchFeedback, error.message, "error");
+      }
     } finally {
       setButtonLoading(elements.searchJobsButton, false);
     }

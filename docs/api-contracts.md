@@ -44,6 +44,6 @@ A snapshot has an inspected commit SHA, public commit link, trigger, time, bound
 
 ## Provider boundaries
 
-- JSearch receives the search query, country, optional location, and date filter. Its key remains server-side. Returned URLs/text must still be reviewed and deliberately saved as a job.
+- Jooble, JSearch, and Adzuna receive search requests server-side. Adzuna requires both `ADZUNA_APP_ID` and `ADZUNA_API_KEY`. Provider credentials never leave the server. Returned URLs/text must still be reviewed and deliberately saved as a job.
 - OpenAI is optional and receives only job title/company, requirement excerpts, statuses, and up to two already-validated excerpts per skill. xAI may receive the same limited payload only after a retryable OpenAI failure. Neither provider creates evidence, paths, line ranges, or statuses.
 - Telegram receives a concise notification only after an automatically detected new SHA creates a snapshot for a paired repository. It does not receive code excerpts, job text, GitHub tokens, provider keys, or chat content beyond `/start` and `/stop` commands.
